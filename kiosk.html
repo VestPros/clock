@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Vest Clock">
+<meta name="robots" content="noindex">
+<title>Vest Time Clock</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #fff; font-family: Arial, Helvetica, sans-serif; color: #111; }
+  .wrap { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  .logo { height: 9vh; max-width: 80vw; margin-bottom: 1.5vh; }
+  h1 { font-size: 4vh; margin: 0 0 1vh; }
+  .sub { font-size: 2.6vh; color: #444; margin: 0 0 2vh; }
+  #qr svg { width: 62vh; height: 62vh; max-width: 90vw; max-height: 90vw; }
+  .bar { width: 62vh; max-width: 90vw; height: 1.2vh; background: #e5e5e5; border-radius: 1vh; margin-top: 2vh; overflow: hidden; }
+  .fill { height: 100%; background: #0197C9; width: 100%; }
+  #status { font-size: 2.4vh; margin-top: 1.5vh; color: #666; min-height: 3vh; }
+  .down #qr { opacity: .15; }
+  .down #status { color: #b00020; font-weight: bold; }
+</style>
+</head>
+<body>
+<div class="wrap" id="wrap">
+  <img class="logo" src="logo.png" alt="Vest Professional Placement">
+  <h1 id="title"></h1>
+  <p class="sub">Scan with your phone camera to clock in or out<br>Escanee con la cámara de su teléfono para registrar su entrada o salida</p>
+  <div id="qr"></div>
+  <div class="bar"><div class="fill" id="fill"></div></div>
+  <div id="status"></div>
+</div>
+
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<script>
+  window.onerror = function (m) { document.getElementById('status').textContent = 'Setup error: ' + m; };
+
+  var CFG = window.VEST_CLOCK;
+  function param(name) {
+    var m = new RegExp('[?&]' + name + '=([^&]*)').exec(location.search);
+    return m ? decodeURIComponent(m[1]) : '';
+  }
+  var SITE = param('site'), KEY = param('k');
+  document.getElementById('title').textContent = (CFG.sites[SITE] || SITE) + ' Time Clock';
+
+  var timer = null;
+
+  function draw(url) {
+    if (typeof qrcode === 'undefined') {
+      document.getElementById('status').textContent = 'QR maker did not load. Check the internet connection.';
+      return;
+    }
+    var qr = qrcode(0, 'M');
+    qr.addData(url);
+    qr.make();
+    document.getElementById('qr').innerHTML = qr.createSvgTag(8, 4);
+  }
+
+  function animate(secs) {
+    var fill = document.getElementById('fill');
+    fill.style.transition = 'none';
+    fill.style.width = '100%';
+    void fill.offsetWidth;
+    fill.style.transition = 'width ' + secs + 's linear';
+    fill.style.width = '0%';
+  }
+
+  function down() {
+    document.getElementById('wrap').className = 'wrap down';
+    document.getElementById('status').textContent =
+      'Connection lost. Please submit a punch request. / Sin conexión. Envíe una solicitud de registro.';
+    timer = setTimeout(refresh, 5000);
+  }
+
+  function refresh() {
+    clearTimeout(timer);
+    var url = CFG.execUrl + '?action=code&site=' + encodeURIComponent(SITE) + '&k=' + encodeURIComponent(KEY) + '&_=' + Date.now();
+    fetch(url).then(function (r) { return r.json(); }).then(function (r) {
+      if (!r.ok) {
+        document.getElementById('status').textContent = 'This station link is not authorized.';
+        return;
+      }
+      document.getElementById('wrap').className = 'wrap';
+      document.getElementById('status').textContent = '';
+      draw(r.url);
+      animate(r.secsLeft);
+      timer = setTimeout(refresh, r.secsLeft * 1000 + 300);
+    }).catch(down);
+  }
+
+  refresh();
+  // Full reload every 6 hours keeps the screen fresh
+  setTimeout(function () { location.reload(); }, 6 * 60 * 60 * 1000);
+</script>
+</body>
+</html>

@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="robots" content="noindex">
+<title>Vest Time Clock</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Arial, Helvetica, sans-serif; background: #f4f5f7; color: #111; }
+  .card { max-width: 460px; margin: 0 auto; padding: 24px 20px; min-height: 100vh; }
+  .site { font-size: 15px; color: #555; margin-bottom: 4px; }
+  h1 { font-size: 26px; margin: 0 0 20px; }
+  label { display: block; font-size: 15px; margin: 14px 0 6px; }
+  input { width: 100%; font-size: 20px; padding: 14px; border: 1px solid #bbb; border-radius: 10px; }
+  button { width: 100%; font-size: 24px; font-weight: bold; padding: 22px; border: 0; border-radius: 14px; margin-top: 14px; color: #fff; }
+  .in { background: #1a7f37; } .out { background: #b42318; } .save { background: #1f4fbf; }
+  button:disabled { opacity: .5; }
+  .link { background: none; color: #1f4fbf; font-size: 15px; font-weight: normal; padding: 10px; margin-top: 18px; }
+  .done { text-align: center; padding-top: 40px; }
+  .check { font-size: 72px; color: #1a7f37; line-height: 1; }
+  .big { font-size: 28px; font-weight: bold; margin: 12px 0 6px; }
+  .muted { color: #666; font-size: 14px; }
+  .err { background: #fde8e8; color: #8a1c1c; padding: 14px; border-radius: 10px; font-size: 17px; }
+  .hide { display: none; }
+  .card { position: relative; }
+  .lang { position: absolute; top: 14px; right: 14px; width: auto; margin: 0; padding: 8px 14px; font-size: 15px; font-weight: bold; color: #0197C9; background: #fff; border: 2px solid #0197C9; border-radius: 20px; }
+  .logo { display: block; width: 200px; max-width: 70%; margin: 40px auto 18px; }
+</style>
+</head>
+<body>
+<div class="card">
+  <button class="lang" id="langBtn" data-t="toggle"></button>
+  <img class="logo" alt="Vest Professional Placement" src="logo.png">
+
+  <div id="bad" class="hide">
+    <h1 data-t="badTitle"></h1>
+    <div class="err" data-t="badBody"></div>
+  </div>
+
+  <div id="who" class="hide">
+    <div class="site" id="site1"></div>
+    <h1 data-t="whoTitle"></h1>
+    <label data-t="idLabel"></label>
+    <input id="empId" inputmode="numeric" autocomplete="off">
+    <label data-t="nameLabel"></label>
+    <input id="empName" autocomplete="name">
+    <button class="save" id="saveBtn" data-t="continue"></button>
+  </div>
+
+  <div id="clock" class="hide">
+    <div class="site" id="site2"></div>
+    <h1 id="hello"></h1>
+    <button class="in" id="inBtn" data-t="clockIn"></button>
+    <button class="out" id="outBtn" data-t="clockOut"></button>
+    <div id="msg" class="err hide" style="margin-top:16px"></div>
+    <button class="link" id="notMe" data-t="notMe"></button>
+  </div>
+
+  <div id="done" class="hide done">
+    <div class="check">&#10003;</div>
+    <div class="big" id="doneText"></div>
+    <div class="muted" id="doneName"></div>
+    <p class="muted" id="timing"></p>
+  </div>
+
+</div>
+
+<script src="config.js"></script>
+<script>
+  var CFG = window.VEST_CLOCK;
+  function param(name) {
+    var m = new RegExp('[?&]' + name + '=([^&]*)').exec(location.search);
+    return m ? decodeURIComponent(m[1]) : '';
+  }
+  var SITE = param('s'), TOKEN = param('t');
+
+  // Exchange the QR code for a 5 minute session in the background, while the buttons are already showing
+  var startP = (SITE && TOKEN)
+    ? fetch(CFG.execUrl + '?action=start&s=' + encodeURIComponent(SITE) + '&t=' + encodeURIComponent(TOKEN))
+        .then(function (r) { return r.json(); })
+        .catch(function () { return { ok: false, code: 'NETWORK' }; })
+    : Promise.resolve({ ok: false });
+  function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
+  var savedLang = store('vp_lang');
+  var ES = savedLang ? savedLang === 'es' : /^es/i.test(navigator.language || '');
+  var L = {}, T;
+  L.es = {
+    badTitle: 'Escanee el código QR', badBody: 'Este enlace ya no es válido. Por favor, escanee el código QR en la estación de registro.',
+    whoTitle: '¿Quién es usted?', idLabel: 'Número de empleado', nameLabel: 'Nombre completo', continue: 'Continuar',
+    clockIn: 'Registrar entrada', clockOut: 'Registrar salida', notMe: '¿No es usted? Toque aquí',
+    hello: 'Hola, ', saving: 'Guardando...', inDone: 'Entrada registrada', outDone: 'Salida registrada',
+    expired: 'Su sesión expiró. Por favor, escanee el código QR otra vez.',
+    failed: 'No se pudo guardar. Inténtelo otra vez o envíe una solicitud de registro.',
+    fill: 'Por favor, ingrese su número de empleado y su nombre.', at: ' a las ', saved: 'Guardado en ', toggle: 'English'
+  };
+  L.en = {
+    badTitle: 'Scan the QR code', badBody: 'This link is no longer valid. Please scan the QR code at the time clock station.',
+    whoTitle: 'Who are you?', idLabel: 'Employee ID', nameLabel: 'Full name', continue: 'Continue',
+    clockIn: 'Clock In', clockOut: 'Clock Out', notMe: 'Not you? Tap here',
+    hello: 'Hi, ', saving: 'Saving...', inDone: 'Clocked In', outDone: 'Clocked Out',
+    expired: 'Your session expired. Please scan the QR code again.',
+    failed: 'That did not save. Please try again or submit a punch request.',
+    fill: 'Please enter your employee ID and name.', at: ' at ', saved: 'Saved in ', toggle: 'Español'
+  };
+
+  function applyLang() {
+    T = ES ? L.es : L.en;
+    document.documentElement.lang = ES ? 'es' : 'en';
+    document.querySelectorAll('[data-t]').forEach(function (el) { el.textContent = T[el.getAttribute('data-t')]; });
+    if (typeof refreshHello === 'function') refreshHello();
+  }
+  applyLang();
+
+  function $(id) { return document.getElementById(id); }
+  function show(id) { ['bad', 'who', 'clock', 'done'].forEach(function (x) { $(x).classList.toggle('hide', x !== id); }); }
+
+  $('langBtn').onclick = function () {
+    ES = !ES;
+    store('vp_lang', ES ? 'es' : 'en');
+    applyLang();
+  };
+
+  var deviceId = store('vp_device');
+  if (!deviceId) { deviceId = 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10); store('vp_device', deviceId); }
+
+  // Location is collected in the background and never makes anyone wait
+  var geo = {};
+  try {
+    navigator.geolocation.getCurrentPosition(function (p) {
+      geo = { lat: p.coords.latitude, lng: p.coords.longitude, acc: Math.round(p.coords.accuracy) };
+    }, function () {}, { enableHighAccuracy: false, timeout: 8000, maximumAge: 120000 });
+  } catch (e) {}
+
+  if (!SITE || !TOKEN || !CFG.sites[SITE]) {
+    show('bad');
+  } else {
+    $('site1').textContent = $('site2').textContent = CFG.sites[SITE];
+    if (store('vp_empId')) showClock(); else show('who');
+    startP.then(function (st) { if (!st.ok && st.code !== 'NETWORK') show('bad'); });
+  }
+
+  function refreshHello() {
+    $('hello').textContent = T.hello + (store('vp_empName') || '').split(' ')[0];
+  }
+
+  function showClock() {
+    refreshHello();
+    show('clock');
+  }
+
+  $('saveBtn').onclick = function () {
+    var id = $('empId').value.trim(), nm = $('empName').value.trim();
+    if (!id || !nm) { alert(T.fill); return; }
+    store('vp_empId', id); store('vp_empName', nm);
+    showClock();
+  };
+
+  $('notMe').onclick = function () {
+    try { localStorage.removeItem('vp_empId'); localStorage.removeItem('vp_empName'); } catch (e) {}
+    $('empId').value = ''; $('empName').value = '';
+    show('who');
+  };
+
+  function doPunch(action) {
+    var btn = action === 'IN' ? $('inBtn') : $('outBtn');
+    $('inBtn').disabled = $('outBtn').disabled = true;
+    btn.textContent = T.saving;
+    $('msg').classList.add('hide');
+    var t0 = Date.now();
+
+    startP.then(function (st) {
+      if (!st.ok) return st.code === 'NETWORK' ? { ok: false } : { ok: false, code: 'EXPIRED' };
+      return fetch(CFG.execUrl, {
+        method: 'POST',
+        body: JSON.stringify({
+          sess: st.sess, site: SITE, action: action,
+          empId: store('vp_empId'), empName: store('vp_empName'),
+          deviceId: deviceId, ua: navigator.userAgent,
+          lat: geo.lat, lng: geo.lng, acc: geo.acc
+        })
+      }).then(function (r) { return r.json(); });
+    }).then(function (r) {
+      if (!r.ok) {
+        $('msg').textContent = r.code === 'EXPIRED' ? T.expired : T.failed;
+        $('msg').classList.remove('hide');
+        reset();
+        return;
+      }
+      $('doneText').textContent = (r.action === 'IN' ? T.inDone : T.outDone) + T.at + r.time;
+      $('doneName').textContent = store('vp_empName') || '';
+      $('timing').textContent = T.saved + ((Date.now() - t0) / 1000).toFixed(1) + 's';
+      show('done');
+    }).catch(function () {
+      $('msg').textContent = T.failed;
+      $('msg').classList.remove('hide');
+      reset();
+    });
+  }
+
+  function reset() {
+    $('inBtn').disabled = $('outBtn').disabled = false;
+    $('inBtn').textContent = T.clockIn; $('outBtn').textContent = T.clockOut;
+  }
+
+  $('inBtn').onclick = function () { doPunch('IN'); };
+  $('outBtn').onclick = function () { doPunch('OUT'); };
+</script>
+</body>
+</html>
